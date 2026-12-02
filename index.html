@@ -1,1 +1,235 @@
 
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<title>GENERUS SS1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f7f3;color:#17211b;font-family:Arial,sans-serif}
+header{background:#14532d;color:white;padding:20px}
+header h2{margin:0}
+main{max-width:700px;margin:auto;padding:15px}
+.card{background:white;padding:17px;border-radius:13px;margin:12px 0;box-shadow:0 2px 8px #0001}
+input,select,button{width:100%;padding:12px;margin:7px 0;border-radius:8px;border:1px solid #ccc;font-size:15px}
+button{background:#166534;color:white;border:0;font-weight:bold}
+button.light{background:#e8f1e9;color:#14532d}
+.hidden{display:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:#edf5ee;padding:14px;border-radius:9px}
+.tile b{display:block;font-size:23px;color:#14532d}
+.muted{color:#66736a;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+<h2>GENERUS SS1</h2>
+<p>Aplikasi Pengelolaan Kegiatan Generus</p>
+</header>
+
+<main>
+<section id="login" class="card">
+<h3>Login Pengguna</h3>
+<label>Email</label>
+<input id="email" type="email" placeholder="Masukkan email">
+<label>Kata sandi</label>
+<input id="password" type="password" placeholder="Masukkan kata sandi">
+<button id="loginBtn">MASUK</button>
+<p id="loginMsg" class="muted">Silakan masuk menggunakan akun Admin atau Guru.</p>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<b id="welcome">Dashboard</b>
+<p id="roleInfo" class="muted"></p>
+<button id="logoutBtn" class="light">KELUAR</button>
+</div>
+
+<div id="adminView" class="hidden">
+<div class="card">
+<h3>Dashboard Admin</h3>
+<div class="grid">
+<div class="tile"><b id="studentCount">0</b>Jumlah Santri</div>
+<div class="tile"><b>9</b>Jumlah Kelas</div>
+<div class="tile"><b id="reportCount">0</b>Laporan Bulanan</div>
+<div class="tile"><b>4</b>Kelompok</div>
+</div>
+</div>
+
+<div class="card">
+<h3>Daftar 9 Kelas</h3>
+<div id="classList"></div>
+</div>
+
+<div class="card">
+<h3>Tambah Data Santri</h3>
+<label>Nama Santri</label>
+<input id="studentName" placeholder="Nama lengkap santri">
+<label>Kelas</label>
+<select id="studentClass"></select>
+<label>Jenis Kelamin</label>
+<select id="studentGender">
+<option value="L">Laki-laki</option>
+<option value="P">Perempuan</option>
+</select>
+<button id="addStudent">SIMPAN SANTRI</button>
+<p id="studentMsg" class="muted"></p>
+</div>
+</div>
+
+<div id="teacherView" class="hidden">
+<div class="card">
+<h3>Dashboard Guru</h3>
+<p>Kelas yang ditugaskan:</p>
+<b id="teacherClass"></b>
+<p class="muted">Akses Guru mengikuti kelas yang ditetapkan Admin.</p>
+</div>
+</div>
+</section>
+</main>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+ getAuth, signInWithEmailAndPassword,
+ onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {
+ getFirestore, doc, getDoc, collection,
+ addDoc, getDocs, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+const firebaseConfig = {
+ apiKey: "AIzaSyAZb8sAZH8Z3-obBE5Vjjbd-mDZtZ-Vig",
+ authDomain: "generus-ss1-baru.firebaseapp.com",
+ projectId: "generus-ss1-baru",
+ storageBucket: "generus-ss1-baru.firebasestorage.app",
+ messagingSenderId: "929782730907",
+ appId: "1:929782730907:web:a39afbd1bd46088da5b63e",
+ measurementId: "G-PG670LQ5E9"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const kelas = [
+ ["PAUD / SD Kelas 1","paud-sd1"],
+ ["SD Kelas 2","sd2"],
+ ["SD Kelas 3","sd3"],
+ ["SD Kelas 4","sd4"],
+ ["SD Kelas 5","sd5"],
+ ["SD Kelas 6","sd6"],
+ ["Praremaja","praremaja"],
+ ["Remaja","remaja"],
+ ["Pranikah","pranikah"]
+];
+
+const el = id => document.getElementById(id);
+
+kelas.forEach(([nama,kode])=>{
+ el("studentClass").add(new Option(nama,kode));
+ const p=document.createElement("p");
+ p.textContent=nama;
+ el("classList").appendChild(p);
+});
+
+el("loginBtn").onclick=async()=>{
+ el("loginMsg").textContent="Sedang masuk...";
+ try{
+  await signInWithEmailAndPassword(
+   auth,el("email").value.trim(),el("password").value
+  );
+ }catch(e){
+  el("loginMsg").textContent="Login gagal: "+e.message;
+ }
+};
+
+el("logoutBtn").onclick=()=>signOut(auth);
+
+onAuthStateChanged(auth,async user=>{
+ if(!user){
+  el("login").classList.remove("hidden");
+  el("app").classList.add("hidden");
+  return;
+ }
+
+ try{
+  const snap=await getDoc(doc(db,"users",user.uid));
+
+  if(!snap.exists()){
+   throw new Error("Profil akun belum dibuat Admin.");
+  }
+
+  const profile=snap.data();
+
+  el("login").classList.add("hidden");
+  el("app").classList.remove("hidden");
+  el("welcome").textContent=profile.name || user.email;
+
+  if(profile.role==="admin"){
+   el("roleInfo").textContent="Administrator";
+   el("adminView").classList.remove("hidden");
+   el("teacherView").classList.add("hidden");
+
+   const [students,reports]=await Promise.all([
+    getDocs(collection(db,"students")),
+    getDocs(collection(db,"monthlyReports"))
+   ]);
+
+   el("studentCount").textContent=students.size;
+   el("reportCount").textContent=reports.size;
+
+  }else if(profile.role==="teacher"){
+   el("roleInfo").textContent="Guru";
+   el("teacherView").classList.remove("hidden");
+   el("adminView").classList.add("hidden");
+
+   const found=kelas.find(k=>k[1]===profile.classId);
+   el("teacherClass").textContent=found?found[0]:"Belum ditentukan";
+
+  }else{
+   throw new Error("Role akun tidak dikenal.");
+  }
+
+ }catch(e){
+  el("loginMsg").textContent=e.message;
+  await signOut(auth);
+ }
+});
+
+el("addStudent").onclick=async()=>{
+ const user=auth.currentUser;
+ const nama=el("studentName").value.trim();
+
+ if(!nama){
+  el("studentMsg").textContent="Nama santri harus diisi.";
+  return;
+ }
+
+ try{
+  await addDoc(collection(db,"students"),{
+   name:nama,
+   classId:el("studentClass").value,
+   gender:el("studentGender").value,
+   active:true,
+   createdAt:serverTimestamp(),
+   createdBy:user.uid
+  });
+
+  el("studentName").value="";
+  el("studentMsg").textContent="Santri berhasil disimpan.";
+  el("studentCount").textContent=
+   Number(el("studentCount").textContent)+1;
+
+ }catch(e){
+  el("studentMsg").textContent="Gagal menyimpan: "+e.message;
+ }
+};
+</script>
+</body>
+</html>
